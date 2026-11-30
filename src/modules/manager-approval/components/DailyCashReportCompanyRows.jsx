@@ -32,6 +32,7 @@ export function DailyCashReportCompanyRows({
   group,
   editingRow,
   readOnly = false,
+  showActionColumn = true,
   onStartEdit,
   onCancelEdit,
   onFieldChange,
@@ -245,39 +246,41 @@ export function DailyCashReportCompanyRows({
               );
             })}
 
-            {/* Action Column */}
-            <td className="py-2 px-3 text-center">
-              {readOnly ? (
-                <span className="text-[10px] text-stone-400 font-mono italic">View Only</span>
-              ) : isEditing ? (
-                <div className="flex items-center justify-center gap-1">
+            {/* Action Column (hidden for Management role) */}
+            {showActionColumn && (
+              <td className="py-2 px-3 text-center">
+                {readOnly ? (
+                  <span className="text-[10px] text-stone-400 font-mono italic">View Only</span>
+                ) : isEditing ? (
+                  <div className="flex items-center justify-center gap-1">
+                    <button
+                      onClick={onSaveEdit}
+                      disabled={editingRow.isSaving}
+                      title="Save Changes"
+                      className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={onCancelEdit}
+                      disabled={editingRow.isSaving}
+                      title="Cancel"
+                      className="p-1 rounded bg-stone-200 text-stone-700 hover:bg-stone-300 transition-colors cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
                   <button
-                    onClick={onSaveEdit}
-                    disabled={editingRow.isSaving}
-                    title="Save Changes"
-                    className="p-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+                    onClick={() => onStartEdit(row)}
+                    title="Edit Editable Figures"
+                    className="p-1 rounded text-stone-500 hover:text-[#C88A35] hover:bg-stone-100 transition-colors cursor-pointer inline-flex items-center justify-center"
                   >
-                    <Check className="h-3.5 w-3.5" />
+                    <Edit2 className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    onClick={onCancelEdit}
-                    disabled={editingRow.isSaving}
-                    title="Cancel"
-                    className="p-1 rounded bg-stone-200 text-stone-700 hover:bg-stone-300 transition-colors cursor-pointer"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={() => onStartEdit(row)}
-                  title="Edit Editable Figures"
-                  className="p-1 rounded text-stone-500 hover:text-[#C88A35] hover:bg-stone-100 transition-colors cursor-pointer inline-flex items-center justify-center"
-                >
-                  <Edit2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </td>
+                )}
+              </td>
+            )}
           </tr>
         );
       })}

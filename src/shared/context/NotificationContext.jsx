@@ -18,10 +18,10 @@ import {
   setSelectedSoundId,
   playSoundById,
   playCurrentNotificationSound,
+  unlockAudio,
 } from "../utils/sound";
 import {
-  announceApprovedItemUpdate,
-  announceMultipleModifiedItems,
+  announceSiNotifications,
   testVoiceAnnouncement,
   isVoiceAnnouncementEnabled,
   setVoiceAnnouncementEnabled,
@@ -113,6 +113,76 @@ export function getMaturityInfo(loanEndDateStr) {
   };
 }
 
+/**
+ * Builds normalized SI loan notifications array from raw loan objects
+ */
+export function buildLoanNotifications(loansList = []) {
+  if (!Array.isArray(loansList) || loansList.length === 0) return [];
+  const list = [];
+
+  loansList.forEach((loan) => {
+    const emiInfo = getEmiDueInfo(loan.emiDate);
+    const matInfo = getMaturityInfo(loan.loanEndDate);
+    const loanName =
+      loan.vehicleLoans ||
+      loan.vehicleLoan ||
+      loan.loanName ||
+      `Loan #${loan.id}`;
+
+    // 1. EMI Due Today
+    if (emiInfo.isDueToday) {
+      list.push({
+        id: `emi-today-${loan.id}`,
+        type: "emi_today",
+        category: "si",
+        priority: "high",
+        title: `EMI Due Today (Day ${emiInfo.day})`,
+        loanName,
+        amount: loan.emiMonthlyAmount || loan.monthlyInstallment || 0,
+        bank: loan.emiFromBank || loan.bankName || "Bank",
+        daysPending: 0,
+        loanId: loan.id,
+        link: "/si-auto-debit",
+      });
+    }
+    // 2. EMI Due Within 5 Days
+    else if (emiInfo.isDueSoon) {
+      list.push({
+        id: `emi-soon-${loan.id}`,
+        type: "emi_soon",
+        category: "si",
+        priority: "medium",
+        title: `EMI Due in ${emiInfo.daysPending} day${emiInfo.daysPending === 1 ? "" : "s"} (${emiInfo.day}th)`,
+        loanName,
+        amount: loan.emiMonthlyAmount || loan.monthlyInstallment || 0,
+        bank: loan.emiFromBank || loan.bankName || "Bank",
+        daysPending: emiInfo.daysPending,
+        loanId: loan.id,
+        link: "/si-auto-debit",
+      });
+    }
+
+    // 3. Maturity Date Due: ONLY show on exact day
+    if (matInfo.isMaturedToday) {
+      list.push({
+        id: `mat-today-${loan.id}`,
+        type: "maturity_today",
+        category: "si",
+        priority: "high",
+        title: "Loan Matures TODAY",
+        loanName,
+        amount: loan.amount || loan.principleLoanAmount || 0,
+        bank: loan.emiFromBank || loan.bankName || "Bank",
+        daysPending: 0,
+        loanId: loan.id,
+        link: "/si-auto-debit",
+      });
+    }
+  });
+
+  return list;
+}
+
 function extractLoans(data) {
   if (!data) return [];
   if (Array.isArray(data)) {
@@ -188,7 +258,62 @@ export function NotificationProvider({ children }) {
 
   // Sound & change tracking refs
   const prevApprovalMapRef = useRef(new Map());
+  const prevLoanIdsRef = useRef(new Set());
   const isFirstApprovalCheckRef = useRef(true);
+  const isFirstLoanCheckRef = useRef(true);
+
+  // Initial login alert coordination refs
+  const loansReadyRef = useRef(false);
+  const approvalsReadyRef = useRef(!userIsManager);
+  const pendingSiNotifsRef = useRef([]);
+  const pendingApprovalsCountRef = useRef(0);
+  const initialAlertDoneRef = useRef(false);
+
+  // Trigger login alert according to rules:
+  // - If approval alert only: just the bell ring (no speech voice)
+  // - If both alerts: first bell ring, then the SI announcement
+  // - If only SI auto: announcement only (no bell ring)
+  const triggerInitialLoginAlertIfReady = useCallback(() => {
+    if (initialAlertDoneRef.current) return;
+    if (!loansReadyRef.current || !approvalsReadyRef.current) return;
+    initialAlertDoneRef.current = true;
+
+    const hasApprovals = pendingApprovalsCountRef.current > 0;
+    const hasSiAuto = pendingSiNotifsRef.current.length > 0;
+
+    if (hasApprovals && hasSiAuto) {
+      // Both alerts: first bell ring, then the SI announcement
+      playCurrentNotificationSound();
+      setTimeout(() => {
+        announceSiNotifications(pendingSiNotifsRef.current);
+      }, 750);
+    } else if (hasApprovals) {
+      // Approval alert only: just the bell ring
+      playCurrentNotificationSound();
+    } else if (hasSiAuto) {
+      // Only SI auto: announcement only
+      announceSiNotifications(pendingSiNotifsRef.current);
+    }
+  }, []);
+
+  // Reset tracking state on logout so sound & voice re-trigger on next login
+  useEffect(() => {
+    if (!isAuthenticated) {
+      isFirstApprovalCheckRef.current = true;
+      isFirstLoanCheckRef.current = true;
+      loansReadyRef.current = false;
+      approvalsReadyRef.current = !userIsManager;
+      pendingSiNotifsRef.current = [];
+      pendingApprovalsCountRef.current = 0;
+      initialAlertDoneRef.current = false;
+      prevLoanIdsRef.current = new Set();
+      prevApprovalMapRef.current = new Map();
+      setApprovalItems([]);
+      setLoans([]);
+    } else {
+      approvalsReadyRef.current = !userIsManager;
+    }
+  }, [isAuthenticated, userIsManager]);
 
   // 1. Refresh SI Loans
   const refreshLoans = useCallback(async () => {
@@ -196,23 +321,64 @@ export function NotificationProvider({ children }) {
     setLoadingLoans(true);
     try {
       let raw = [];
-      if (userIsManager) {
-        try {
-          raw = await managerSiApi.getAll();
-        } catch {
-          raw = await siApi.getAll();
+      try {
+        if (userIsManager) {
+          try {
+            raw = await managerSiApi.getAll();
+          } catch {
+            raw = await siApi.getAll();
+          }
+        } else {
+          try {
+            raw = await siApi.getAll();
+          } catch {
+            raw = await managerSiApi.getAll();
+          }
         }
-      } else {
-        raw = await siApi.getAll();
-      }
-      let list = extractLoans(raw);
-      if (list.length === 0 && userIsManager) {
+      } catch (err) {
+        console.warn("NotificationProvider: primary SI load failed, trying fallback:", err);
         try {
-          raw = await siApi.getAll();
-          list = extractLoans(raw);
+          raw = userIsManager ? await siApi.getAll() : await managerSiApi.getAll();
         } catch {}
       }
+
+      let list = extractLoans(raw);
+      if (list.length === 0) {
+        try {
+          const fallbackRaw = userIsManager ? await siApi.getAll() : await managerSiApi.getAll();
+          const fallbackList = extractLoans(fallbackRaw);
+          if (fallbackList.length > 0) list = fallbackList;
+        } catch {}
+      }
+
       setLoans(list);
+      const loanNotifs = buildLoanNotifications(list);
+
+      // On login / initial check:
+      if (isFirstLoanCheckRef.current) {
+        isFirstLoanCheckRef.current = false;
+        prevLoanIdsRef.current = new Set(loanNotifs.map((n) => n.id));
+        pendingSiNotifsRef.current = loanNotifs;
+        loansReadyRef.current = true;
+        triggerInitialLoginAlertIfReady();
+      } else {
+        // Subsequent periodic polling check: detect newly arrived loan notifications
+        const prevSet = prevLoanIdsRef.current;
+        const newLoanNotifs = loanNotifs.filter((n) => !prevSet.has(n.id));
+        if (newLoanNotifs.length > 0) {
+          // If manager also has approval alerts, ring bell then announce, else announcement only
+          const hasApprovals = userIsManager && approvalItems.length > 0;
+          if (hasApprovals) {
+            playCurrentNotificationSound();
+            setTimeout(() => {
+              announceSiNotifications(newLoanNotifs);
+            }, 750);
+          } else {
+            announceSiNotifications(newLoanNotifs);
+          }
+        }
+        prevLoanIdsRef.current = new Set(loanNotifs.map((n) => n.id));
+      }
     } catch (err) {
       console.warn(
         "NotificationProvider: failed to load SI Auto Debit records:",
@@ -221,7 +387,7 @@ export function NotificationProvider({ children }) {
     } finally {
       setLoadingLoans(false);
     }
-  }, [isAuthenticated, userIsManager]);
+  }, [isAuthenticated, userIsManager, triggerInitialLoginAlertIfReady]);
 
   // 2. Refresh Approval Changes (For Manager) & Detect New / Changed Items
   const refreshApprovals = useCallback(async () => {
@@ -308,37 +474,15 @@ export function NotificationProvider({ children }) {
       });
 
       // Alert behavior:
-      // 1. Initial check (login / refresh): sound chime once if items are waiting
+      // 1. Initial check (login / initial load):
       if (isFirstApprovalCheckRef.current) {
         isFirstApprovalCheckRef.current = false;
-        if (actionableItems.length > 0) {
-          playCurrentNotificationSound();
-        }
-      } else if (modifiedItemsDetected.length > 0) {
-        // 2. An accountant made updates to an approved/existing item -> VOICE ANNOUNCEMENT!
-        if (modifiedItemsDetected.length === 1) {
-          const m = modifiedItemsDetected[0];
-          const compName =
-            (getCompanyName ? getCompanyName(m.companyId) : null) ||
-            (getCompanyCode ? getCompanyCode(m.companyId) : null) ||
-            "";
-          const spoken = announceApprovedItemUpdate({
-            module: m.item.module,
-            docNo: m.docNo,
-            company: compName,
-            amount: m.amt,
-          });
-          if (!spoken) {
-            playCurrentNotificationSound();
-          }
-        } else {
-          const spoken = announceMultipleModifiedItems(modifiedItemsDetected.length);
-          if (!spoken) {
-            playCurrentNotificationSound();
-          }
-        }
-      } else if (hasStatusChangeOrNewItem) {
-        // 3. Routine new arrival -> gentle Ascending Melody chime
+        pendingApprovalsCountRef.current = actionableItems.length;
+        approvalsReadyRef.current = true;
+        triggerInitialLoginAlertIfReady();
+      } else if (modifiedItemsDetected.length > 0 || hasStatusChangeOrNewItem) {
+        // 2. An accountant made updates or new item arrived in approval dashboard:
+        // Rule: If we have approval alert only, just the bell ring (no details announced)
         playCurrentNotificationSound();
       }
 
@@ -352,7 +496,7 @@ export function NotificationProvider({ children }) {
     } finally {
       setLoadingApprovals(false);
     }
-  }, [isAuthenticated, userIsManager]);
+  }, [isAuthenticated, userIsManager, triggerInitialLoginAlertIfReady]);
 
   // Combined refresher
   const refreshAll = useCallback(() => {
@@ -381,69 +525,7 @@ export function NotificationProvider({ children }) {
 
   // Compute SI Notifications
   const siNotifications = useMemo(() => {
-    const list = [];
-
-    loans.forEach((loan) => {
-      const emiInfo = getEmiDueInfo(loan.emiDate);
-      const matInfo = getMaturityInfo(loan.loanEndDate);
-      const loanName =
-        loan.vehicleLoans ||
-        loan.vehicleLoan ||
-        loan.loanName ||
-        `Loan #${loan.id}`;
-
-      // 1. EMI Due Today
-      if (emiInfo.isDueToday) {
-        list.push({
-          id: `emi-today-${loan.id}`,
-          type: "emi_today",
-          category: "si",
-          priority: "high",
-          title: `EMI Due Today (Day ${emiInfo.day})`,
-          loanName,
-          amount: loan.emiMonthlyAmount || loan.monthlyInstallment || 0,
-          bank: loan.emiFromBank || loan.bankName || "Bank",
-          daysPending: 0,
-          loanId: loan.id,
-          link: "/si-auto-debit",
-        });
-      }
-      // 2. EMI Due Within 5 Days
-      else if (emiInfo.isDueSoon) {
-        list.push({
-          id: `emi-soon-${loan.id}`,
-          type: "emi_soon",
-          category: "si",
-          priority: "medium",
-          title: `EMI Due in ${emiInfo.daysPending} day${emiInfo.daysPending === 1 ? "" : "s"} (${emiInfo.day}th)`,
-          loanName,
-          amount: loan.emiMonthlyAmount || loan.monthlyInstallment || 0,
-          bank: loan.emiFromBank || loan.bankName || "Bank",
-          daysPending: emiInfo.daysPending,
-          loanId: loan.id,
-          link: "/si-auto-debit",
-        });
-      }
-
-      // 3. Maturity Date Due: ONLY show on exact day
-      if (matInfo.isMaturedToday) {
-        list.push({
-          id: `mat-today-${loan.id}`,
-          type: "maturity_today",
-          category: "si",
-          priority: "high",
-          title: "Loan Matures TODAY",
-          loanName,
-          amount: loan.amount || loan.principleLoanAmount || 0,
-          bank: loan.emiFromBank || loan.bankName || "Bank",
-          daysPending: 0,
-          loanId: loan.id,
-          link: "/si-auto-debit",
-        });
-      }
-    });
-
-    return list;
+    return buildLoanNotifications(loans);
   }, [loans]);
 
   // Compute Approval Notifications (for Manager)
@@ -631,6 +713,10 @@ export function NotificationProvider({ children }) {
     return [...approvalNotifications, ...siNotifications];
   }, [approvalNotifications, siNotifications]);
 
+  const handleTestVoiceAnnouncement = useCallback(() => {
+    return testVoiceAnnouncement();
+  }, []);
+
   return (
     <NotificationContext.Provider
       value={{
@@ -652,7 +738,7 @@ export function NotificationProvider({ children }) {
         playSound: playSoundById,
         voiceAnnouncementEnabled,
         toggleVoiceAnnouncement,
-        testVoiceAnnouncement,
+        testVoiceAnnouncement: handleTestVoiceAnnouncement,
         loading: loadingLoans || loadingApprovals,
       }}
     >

@@ -6,7 +6,7 @@ import {
   POSITION_COLUMNS,
 } from "../constants/dailyCashReport.constants";
 
-export function DailyCashReportTableHeader() {
+export function DailyCashReportTableHeader({ showActionColumn = true }) {
   return (
     <thead>
       <tr className="bg-stone-100 text-stone-800 border-b border-stone-200 text-[11px] font-bold">
@@ -80,10 +80,12 @@ export function DailyCashReportTableHeader() {
           </th>
         ))}
 
-        {/* ACTION Header */}
-        <th rowSpan={2} className="py-2.5 px-3 text-center min-w-[100px] bg-[#FAF9F5]">
-          ACTION
-        </th>
+        {/* ACTION Header (hidden for Management role) */}
+        {showActionColumn && (
+          <th rowSpan={2} className="py-2.5 px-3 text-center min-w-[100px] bg-[#FAF9F5]">
+            ACTION
+          </th>
+        )}
       </tr>
 
       {/* Sub-header row for Outflow and Inflow grouped items */}

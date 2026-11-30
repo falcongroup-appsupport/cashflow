@@ -67,19 +67,48 @@ export function speakAnnouncement(text, options = {}) {
   }
 
   try {
-    // Cancel previous announcement if one is speaking
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    }
     window.speechSynthesis.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    const voice = getPreferredVoice();
-    if (voice) {
-      utterance.voice = voice;
-    }
-    utterance.rate = options.rate ?? 1.03; // Clear, professional executive pace
-    utterance.pitch = options.pitch ?? 1.0;
-    utterance.volume = options.volume ?? 1.0;
+    const doSpeak = () => {
+      try {
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+        const utterance = new SpeechSynthesisUtterance(text);
+        const voice = getPreferredVoice();
+        if (voice) {
+          utterance.voice = voice;
+        } else {
+          const voices = window.speechSynthesis.getVoices();
+          if (voices && voices.length > 0) {
+            utterance.voice = voices.find((v) => v.lang.startsWith("en")) || voices[0];
+          }
+        }
+        utterance.rate = options.rate ?? 1.0;
+        utterance.pitch = options.pitch ?? 1.0;
+        utterance.volume = options.volume ?? 1.0;
 
-    window.speechSynthesis.speak(utterance);
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        console.warn("SpeechSynthesis.speak failed:", err);
+      }
+    };
+
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) {
+      const onVoices = () => {
+        window.speechSynthesis.removeEventListener("voiceschanged", onVoices);
+        doSpeak();
+      };
+      window.speechSynthesis.addEventListener("voiceschanged", onVoices, { once: true });
+      setTimeout(doSpeak, 120);
+    } else {
+      setTimeout(doSpeak, 40);
+    }
+
     return true;
   } catch (err) {
     console.warn("Voice speech synthesis failed:", err);
@@ -118,8 +147,95 @@ export function announceMultipleModifiedItems(count) {
 }
 
 /**
- * Test voice announcement sample
+ * Announce pending approval items waiting on login or arrival
+ */
+export function announcePendingApprovals(count) {
+  const msg =
+    count === 1
+      ? "Alert: You have 1 item waiting for approval."
+      : `Alert: You have ${count} items waiting for approval.`;
+  return speakAnnouncement(msg);
+}
+
+/**
+ * Announce standing instruction / EMI due today
+ */
+export function announceEmiDue(count) {
+  const msg =
+    count === 1
+      ? "Alert: Standing instruction payment is due today."
+      : `Alert: ${count} standing instruction payments are due today.`;
+  return speakAnnouncement(msg);
+}
+
+/**
+ * Announce SI / Loan Notifications (EMI due today, loan matured today, EMI due soon)
+ * Formulates a tailored voice announcement for any user role (Accountant, Admin, Management, Manager).
+ */
+export function announceSiNotifications(notifications = []) {
+  if (!Array.isArray(notifications) || notifications.length === 0) return false;
+
+  const maturedList = notifications.filter(
+    (n) => n.type === "maturity_today" || n.isMaturedToday
+  );
+  const dueTodayList = notifications.filter(
+    (n) => n.type === "emi_today" || n.isDueToday
+  );
+  const dueSoonList = notifications.filter(
+    (n) => n.type === "emi_soon" || n.isDueSoon
+  );
+
+  let msg = "";
+
+  // 1. Both EMI due today and Loan Matured today
+  if (maturedList.length > 0 && dueTodayList.length > 0) {
+    msg = "Alert: You have standing instruction payments and vehicle loans maturing today.";
+  }
+  // 2. Vehicle loans maturing today
+  else if (maturedList.length > 0) {
+    if (maturedList.length === 1) {
+      const name = maturedList[0].loanName || "vehicle loan";
+      msg = `Alert: Vehicle loan for ${name} matures today.`;
+    } else {
+      msg = `Alert: ${maturedList.length} vehicle loans mature today.`;
+    }
+  }
+  // 3. EMI payments due today
+  else if (dueTodayList.length > 0) {
+    if (dueTodayList.length === 1) {
+      const name = dueTodayList[0].loanName || "vehicle loan";
+      msg = `Alert: Standing instruction payment for ${name} is due today.`;
+    } else {
+      msg = `Alert: ${dueTodayList.length} standing instruction payments are due today.`;
+    }
+  }
+  // 4. Upcoming EMI due soon (within 1-5 days)
+  else if (dueSoonList.length > 0) {
+    if (dueSoonList.length === 1) {
+      const item = dueSoonList[0];
+      const name = item.loanName || "vehicle loan";
+      const days = item.daysPending;
+      const daysStr = days === 1 ? "tomorrow" : `in ${days} days`;
+      msg = `Notice: Standing instruction payment for ${name} is due ${daysStr}.`;
+    } else {
+      msg = `Notice: You have ${dueSoonList.length} upcoming standing instruction payments due this week.`;
+    }
+  }
+  // 5. Fallback for any active notifications
+  else {
+    const count = notifications.length;
+    msg =
+      count === 1
+        ? "Notice: You have 1 active standing instruction notification."
+        : `Notice: You have ${count} active standing instruction notifications.`;
+  }
+
+  return speakAnnouncement(msg);
+}
+
+/**
+ * Test voice announcement sample (standing instruction loan alert)
  */
 export function testVoiceAnnouncement() {
-  return speakAnnouncement("Alert: Approved T T payment has been modified by the accountant.");
+  return speakAnnouncement("Notice: Standing instruction payment for vehicle loan is due today.");
 }

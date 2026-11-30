@@ -256,7 +256,7 @@ export function Header({
                       e.stopPropagation();
                       testVoiceAnnouncement?.();
                     }}
-                    title="Test voice announcement for modified approved items"
+                    title="Test spoken notification voice alert (SI Auto Debit)"
                     className="p-1.5 rounded-lg text-stone-500 hover:text-[#C88A35] hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
                   >
                     <Speech className="h-4 w-4" />
@@ -271,8 +271,8 @@ export function Header({
                     }}
                     title={
                       voiceAnnouncementEnabled
-                        ? "Voice alerts enabled for modified approved items (Click to mute voice)"
-                        : "Voice alerts muted (Click to enable)"
+                        ? "Spoken voice alerts enabled for SI Auto Debit (Click to mute voice)"
+                        : "Spoken voice alerts muted (Click to enable)"
                     }
                     className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                       voiceAnnouncementEnabled

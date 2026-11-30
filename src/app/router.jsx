@@ -14,6 +14,7 @@ import { RegisterMasterPage } from "../modules/register-master/pages/RegisterMas
 import { ManagerApprovalDashboardPage } from "../modules/manager-approval/pages/ManagerApprovalDashboardPage";
 import { DailyCashReportPage } from "../modules/manager-approval/pages/DailyCashReportPage";
 import { UserManagementPage } from "../modules/user-management/pages/UserManagementPage";
+import { ProjectedSalaryPage } from "../modules/projected-salary/pages/ProjectedSalaryPage";
 
 function RootIndexRedirect() {
   const { isManager, isAdmin, isManagement, role } = useAuth();
@@ -66,6 +67,10 @@ export const router = createBrowserRouter([
       {
         path: "daily-cash-report",
         element: <DailyCashReportPage />,
+      },
+      {
+        path: "projected-salary",
+        element: <ProjectedSalaryPage />,
       },
       {
         path: "user-management",

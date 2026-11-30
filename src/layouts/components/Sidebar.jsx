@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { NavLink } from "react-router-dom";
-import { X, LogOut, User, ChevronRight, ShieldCheck, FileSpreadsheet, Users } from "lucide-react";
+import { X, LogOut, User, ChevronRight, ShieldCheck, FileSpreadsheet, Users, Banknote } from "lucide-react";
 import { cn } from "../../shared/utils/cn";
 import { ACCOUNTANT_NAV_ITEMS } from "../../app/config/navigation";
 import { useAuth } from "../../modules/auth/hooks/useAuth";
@@ -332,62 +332,75 @@ export function Sidebar({ collapsed, className }) {
             )}
 
             {/* All Standard Modules */}
-            {ACCOUNTANT_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  title={collapsed ? item.label : undefined}
-                  className={({ isActive }) =>
-                    cn(
-                      "flex items-center gap-2.5 rounded-lg text-sm font-semibold transition-all duration-200 group relative",
-                      collapsed ? "justify-center p-3" : "px-3.5 py-3",
-                      isActive
-                        ? "bg-gradient-to-r from-[#C88A35] to-[#B37929] text-white font-bold shadow-md shadow-[#C88A35]/30 ring-1 ring-[#F2D39F]/40"
-                        : "text-stone-300 hover:bg-[#2A2624] hover:text-white"
-                    )
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      {/* High-Contrast Left Accent Indicator Bar */}
-                      {isActive && (
-                        <span
-                          className="absolute left-0 top-1.5 bottom-1.5 w-1.5 rounded-r-md bg-white shadow-xs animate-in fade-in duration-200"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <Icon
-                        className={cn(
-                          "h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110",
-                          isActive
-                            ? "text-white stroke-[2.2]"
-                            : "text-stone-400 group-hover:text-stone-100 stroke-[1.8]"
-                        )}
-                      />
-                      <span
-                        className={cn(
-                          "overflow-hidden transition-all duration-300 ease-in-out whitespace-nowrap text-sm tracking-tight",
-                          isActive ? "text-white font-bold" : "text-stone-200 group-hover:text-white",
-                          collapsed ? "w-0 opacity-0 -translate-x-3 pointer-events-none" : "w-auto opacity-100 translate-x-0"
-                        )}
-                      >
-                        {item.label}
-                      </span>
+            {(() => {
+              // Insert Projected Salary as the second-last option (right before Register Master) for Manager & Admin
+              const navList = [...ACCOUNTANT_NAV_ITEMS];
+              if (userIsManager || userIsAdmin) {
+                const insertIndex = Math.max(0, navList.length - 1);
+                navList.splice(insertIndex, 0, {
+                  to: "/projected-salary",
+                  label: "Projected Salary",
+                  icon: Banknote,
+                });
+              }
 
-                      {/* High-visibility Right Arrow Indicator for Active Navigation */}
-                      {isActive && !collapsed && (
-                        <ChevronRight
-                          className="h-4.5 w-4.5 ml-auto text-white shrink-0 stroke-[2.5] animate-in fade-in slide-in-from-left-1 duration-200"
-                          aria-hidden="true"
+              return navList.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    title={collapsed ? item.label : undefined}
+                    className={({ isActive }) =>
+                      cn(
+                        "flex items-center gap-2.5 rounded-lg text-sm font-semibold transition-all duration-200 group relative",
+                        collapsed ? "justify-center p-3" : "px-3.5 py-3",
+                        isActive
+                          ? "bg-gradient-to-r from-[#C88A35] to-[#B37929] text-white font-bold shadow-md shadow-[#C88A35]/30 ring-1 ring-[#F2D39F]/40"
+                          : "text-stone-300 hover:bg-[#2A2624] hover:text-white"
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {/* High-Contrast Left Accent Indicator Bar */}
+                        {isActive && (
+                          <span
+                            className="absolute left-0 top-1.5 bottom-1.5 w-1.5 rounded-r-md bg-white shadow-xs animate-in fade-in duration-200"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <Icon
+                          className={cn(
+                            "h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110",
+                            isActive
+                              ? "text-white stroke-[2.2]"
+                              : "text-stone-400 group-hover:text-stone-100 stroke-[1.8]"
+                          )}
                         />
-                      )}
-                    </>
-                  )}
-                </NavLink>
-              );
-            })}
+                        <span
+                          className={cn(
+                            "overflow-hidden transition-all duration-300 ease-in-out whitespace-nowrap text-sm tracking-tight",
+                            isActive ? "text-white font-bold" : "text-stone-200 group-hover:text-white",
+                            collapsed ? "w-0 opacity-0 -translate-x-3 pointer-events-none" : "w-auto opacity-100 translate-x-0"
+                          )}
+                        >
+                          {item.label}
+                        </span>
+
+                        {/* High-visibility Right Arrow Indicator for Active Navigation */}
+                        {isActive && !collapsed && (
+                          <ChevronRight
+                            className="h-4.5 w-4.5 ml-auto text-white shrink-0 stroke-[2.5] animate-in fade-in slide-in-from-left-1 duration-200"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              });
+            })()}
           </>
         )}
       </div>

@@ -77,10 +77,42 @@ export function setSelectedSoundId(soundId) {
   }
 }
 
+let persistentCtx = null;
+
 function getAudioContext() {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return null;
-  return new AudioCtx();
+  if (!persistentCtx || persistentCtx.state === "closed") {
+    persistentCtx = new AudioCtx();
+  }
+  return persistentCtx;
+}
+
+/**
+ * Unlocks the Web Audio API and Speech Synthesis on user interaction
+ */
+export function unlockAudio() {
+  try {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+    }
+  } catch {}
+}
+
+// Global unlock listener on user interaction
+if (typeof window !== "undefined") {
+  const unlockEvents = ["click", "touchstart", "keydown"];
+  const handleUnlock = () => {
+    unlockAudio();
+    unlockEvents.forEach((ev) => window.removeEventListener(ev, handleUnlock));
+  };
+  unlockEvents.forEach((ev) => window.addEventListener(ev, handleUnlock, { passive: true }));
 }
 
 /*
@@ -295,12 +327,24 @@ export function playSoundById(soundId) {
     const ctx = getAudioContext();
     if (!ctx) return;
 
-    // Plays the selected Ascending Melody tone
-    playSoftMelody(ctx);
+    const play = () => {
+      try {
+        playSoftMelody(ctx);
+      } catch (err) {
+        console.warn("playSoftMelody error:", err);
+      }
+    };
 
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 1200);
+    if (ctx.state === "suspended") {
+      ctx.resume()
+        .then(play)
+        .catch((err) => {
+          console.warn("AudioContext resume failed:", err);
+          play();
+        });
+    } else {
+      play();
+    }
   } catch (err) {
     console.warn("Audio playback not allowed or failed:", err);
   }

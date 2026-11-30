@@ -28,11 +28,14 @@ import {
 import { DailyCashReportTableHeader } from "../components/DailyCashReportTableHeader";
 import { DailyCashReportCompanyRows } from "../components/DailyCashReportCompanyRows";
 import { DailyCashReportTableFooter } from "../components/DailyCashReportTableFooter";
+import { SiAutoDebitReminderDrawer } from "../components/SiAutoDebitReminderDrawer";
 
 export function DailyCashReportPage() {
   const { role, isManagement, isAdmin } = useAuth();
   const roleUpper = String(role || "").toUpperCase();
-  const isReadOnlyUser = isManagement || roleUpper === "MANAGEMENT" || isAdmin || roleUpper === "ADMIN";
+  const isManagementUser = isManagement || roleUpper === "MANAGEMENT";
+  const isAdminUser = isAdmin || roleUpper === "ADMIN";
+  const isReadOnlyUser = isManagementUser || isAdminUser;
 
   const { success, error: toastError } = useToast();
   const { companies } = useMasterData();
@@ -571,6 +574,9 @@ export function DailyCashReportPage() {
         </div>
       </div>
 
+      {/* SI Auto-Debit Reminder Edge Tab */}
+      <SiAutoDebitReminderDrawer />
+
       {/* Main Content Area */}
       {loading ? (
         <div className="p-16 flex justify-center bg-white rounded-xl border border-stone-200">
@@ -589,7 +595,7 @@ export function DailyCashReportPage() {
           <div className="overflow-x-auto relative">
             <table className="min-w-max w-full text-left border-collapse text-xs whitespace-nowrap">
               {/* Header */}
-              <DailyCashReportTableHeader />
+              <DailyCashReportTableHeader showActionColumn={!isReadOnlyUser} />
 
               {/* Body */}
               <tbody className="divide-y divide-stone-200">
@@ -599,6 +605,7 @@ export function DailyCashReportPage() {
                     group={group}
                     editingRow={editingRow}
                     readOnly={isReadOnlyUser}
+                    showActionColumn={!isReadOnlyUser}
                     onStartEdit={handleStartEdit}
                     onCancelEdit={handleCancelEdit}
                     onFieldChange={handleFieldChange}
@@ -611,6 +618,7 @@ export function DailyCashReportPage() {
               <DailyCashReportTableFooter
                 grandTotals={grandTotals}
                 accountsCount={filteredRows.length}
+                showActionColumn={!isReadOnlyUser}
               />
             </table>
           </div>

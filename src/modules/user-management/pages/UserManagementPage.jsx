@@ -175,29 +175,30 @@ export function UserManagementPage() {
     }
   };
 
-  // Status Toggle
-  const handleToggleStatus = (u) => {
+  // Status Toggle (Directly toggle without confirmation modal)
+  const handleToggleStatus = async (u) => {
+    if (currentUser?.id === u.id && u.active) {
+      toastError("You cannot deactivate your own account.");
+      return;
+    }
+
     const willActivate = !u.active;
-    setConfirmDialog({
-      open: true,
-      title: willActivate ? "Activate User Account" : "Deactivate User Account",
-      description: `Are you sure you want to ${
-        willActivate ? "activate" : "deactivate"
-      } account for ${u.name} (${u.email})?`,
-      loading: false,
-      onConfirm: async () => {
-        setConfirmDialog((prev) => ({ ...prev, loading: true }));
-        try {
-          await userApi.updateStatus(u.id, willActivate);
-          success(`User ${u.name} has been ${willActivate ? "activated" : "deactivated"}`);
-          setConfirmDialog({ open: false, title: "", description: "", onConfirm: null, loading: false });
-          await loadUsers();
-        } catch (err) {
-          toastError(err?.response?.data?.message || err?.message || "Failed to update user status");
-          setConfirmDialog((prev) => ({ ...prev, loading: false }));
-        }
-      },
-    });
+
+    // Optimistically update local state for instant UI toggle feedback
+    setUsers((prev) =>
+      prev.map((user) => (user.id === u.id ? { ...user, active: willActivate } : user))
+    );
+
+    try {
+      await userApi.updateStatus(u.id, willActivate);
+      success(`User ${u.name} has been ${willActivate ? "activated" : "deactivated"}`);
+    } catch (err) {
+      // Revert optimistic update on failure
+      setUsers((prev) =>
+        prev.map((user) => (user.id === u.id ? { ...user, active: u.active } : user))
+      );
+      toastError(err?.response?.data?.message || err?.message || "Failed to update user status");
+    }
   };
 
   // Delete User

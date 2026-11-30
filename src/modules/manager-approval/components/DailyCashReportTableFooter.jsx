@@ -19,7 +19,7 @@ function getNegativeClass(val, extraClasses = "") {
   return extraClasses;
 }
 
-export function DailyCashReportTableFooter({ grandTotals, accountsCount }) {
+export function DailyCashReportTableFooter({ grandTotals, accountsCount, showActionColumn = true }) {
   return (
     <tfoot>
       <tr className="bg-[#FAF9F5] border-t-2 border-stone-400 font-bold text-stone-900 text-xs">
@@ -107,8 +107,10 @@ export function DailyCashReportTableFooter({ grandTotals, accountsCount }) {
           );
         })}
 
-        {/* Action column blank */}
-        <td className="py-3 px-3 text-center bg-[#FAF9F5]"></td>
+        {/* Action column blank (hidden for Management role) */}
+        {showActionColumn && (
+          <td className="py-3 px-3 text-center bg-[#FAF9F5]"></td>
+        )}
       </tr>
     </tfoot>
   );

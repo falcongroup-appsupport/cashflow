@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { unlockAudio } from "../../../shared/utils/sound";
 import loginBg from "../../../assets/loginbackground.png";
 import logo from "../../../assets/logo.png";
 
@@ -23,6 +24,9 @@ export function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage("");
+
+    // Prime/unlock audio & speech synthesis on user login click
+    unlockAudio();
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
