@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, memo } from "react";
+import { useState, useMemo, useEffect, useCallback, memo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
@@ -9,7 +9,10 @@ import {
   Volume2,
   ShieldCheck,
   ChevronRight,
+  ChevronLeft,
   ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { useNotifications } from "../../../shared/context/NotificationContext";
 import { useMasterData } from "../../../shared/context/MasterDataContext";
@@ -32,13 +35,14 @@ const CARD_ANIMATION_CSS = `
 `;
 
 /**
- * Individual Reminder Card Component
+ * Individual Reminder Card Component (Shared between Inline Feed & Drawer)
  */
 const ReminderCard = memo(function ReminderCard({
   notif,
   index,
   compName,
   isOpen,
+  isInline = false,
   onCardClick,
   onSpeak,
 }) {
@@ -48,40 +52,48 @@ const ReminderCard = memo(function ReminderCard({
   // Card theme config
   const theme = isToday
     ? {
-        border: "border-rose-300 dark:border-rose-900/60 ring-1 ring-rose-400/20 hover:border-rose-400 hover:ring-rose-400/40",
+        border:
+          "border-rose-300 dark:border-rose-900/60 ring-1 ring-rose-400/20 hover:border-rose-400 hover:ring-rose-400/40",
         bg: "bg-gradient-to-b from-rose-50/70 to-white dark:from-rose-950/20 dark:to-[#191F2B]",
-        badge: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800",
+        badge:
+          "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800",
         amountColor: "text-rose-600 dark:text-rose-400",
       }
     : isMatured
-    ? {
-        border: "border-purple-300 dark:border-purple-900/60 hover:border-purple-400",
-        bg: "bg-gradient-to-b from-purple-50/70 to-white dark:from-purple-950/20 dark:to-[#191F2B]",
-        badge: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800",
-        amountColor: "text-purple-600 dark:text-purple-400",
-      }
-    : {
-        border: "border-amber-200 dark:border-amber-900/60 hover:border-[#C88A35]/60 hover:ring-1 hover:ring-[#C88A35]/30",
-        bg: "bg-gradient-to-b from-amber-50/60 to-white dark:from-amber-950/20 dark:to-[#191F2B]",
-        badge: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
-        amountColor: "text-[#C88A35]",
-      };
+      ? {
+          border:
+            "border-purple-300 dark:border-purple-900/60 hover:border-purple-400",
+          bg: "bg-gradient-to-b from-purple-50/70 to-white dark:from-purple-950/20 dark:to-[#191F2B]",
+          badge:
+            "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800",
+          amountColor: "text-purple-600 dark:text-purple-400",
+        }
+      : {
+          border:
+            "border-amber-200 dark:border-amber-900/60 hover:border-[#C88A35]/60 hover:ring-1 hover:ring-[#C88A35]/30",
+          bg: "bg-gradient-to-b from-amber-50/60 to-white dark:from-amber-950/20 dark:to-[#191F2B]",
+          badge:
+            "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
+          amountColor: "text-[#C88A35]",
+        };
+
+  const animationStyle = isInline
+    ? undefined
+    : isOpen
+      ? {
+          animation: "cardSlideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1) both",
+          animationDelay: `${200 + index * 75}ms`,
+        }
+      : undefined;
 
   return (
     <div
       onClick={onCardClick}
-      style={
-        isOpen
-          ? {
-              animation: "cardSlideInRight 0.4s cubic-bezier(0.16, 1, 0.3, 1) both",
-              animationDelay: `${200 + index * 75}ms`,
-            }
-          : undefined
-      }
+      style={animationStyle}
       className={cn(
         "group/card relative rounded-xl p-3.5 border transition-all duration-200 shadow-2xs space-y-2.5 cursor-pointer hover:-translate-y-0.5 hover:shadow-md",
         theme.bg,
-        theme.border
+        theme.border,
       )}
       title="Click to open in SI Auto-Debit Register"
     >
@@ -90,7 +102,7 @@ const ReminderCard = memo(function ReminderCard({
         <span
           className={cn(
             "text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border flex items-center gap-1",
-            theme.badge
+            theme.badge,
           )}
         >
           {isToday ? (
@@ -177,7 +189,7 @@ const ReminderCard = memo(function ReminderCard({
             onSpeak(
               `Reminder: Standing instruction payment for ${notif.loanName} is due ${
                 isToday ? "today" : `in ${notif.daysPending} days`
-              }.`
+              }.`,
             );
           }}
           className="flex items-center gap-1 px-2 py-1 rounded-md text-stone-500 hover:text-[#C88A35] hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer text-[11px]"
@@ -196,11 +208,21 @@ const ReminderCard = memo(function ReminderCard({
  */
 export function SiAutoDebitReminderDrawer() {
   const navigate = useNavigate();
+  const scrollContainerRef = useRef(null);
+
   const { loans = [], siNotifications = [] } = useNotifications();
   const { getCompanyName, getCompanyCode } = useMasterData();
 
   const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(true); // Inline cards visibility under tab
   const [filter, setFilter] = useState("active"); // "active" | "today" | "soon"
+
+  // Smooth horizontal scroll handler
+  const scrollHorizontally = (offset) => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollBy({ left: offset, behavior: "smooth" });
+    }
+  };
 
   // Quick lookup map for loans O(1)
   const loansMap = useMemo(() => {
@@ -244,14 +266,25 @@ export function SiAutoDebitReminderDrawer() {
   // Partition notifications
   const dueToday = useMemo(
     () => siNotifications.filter((n) => n.type === "emi_today"),
-    [siNotifications]
+    [siNotifications],
   );
   const dueSoon = useMemo(
     () => siNotifications.filter((n) => n.type === "emi_soon"),
-    [siNotifications]
+    [siNotifications],
   );
 
-  // Filtered list
+  // Sorted list for inline cards under the reminder tab (due today first, then soon)
+  const sortedInlineNotifications = useMemo(() => {
+    return [...siNotifications].sort((a, b) => {
+      if (a.type === "emi_today" && b.type !== "emi_today") return -1;
+      if (b.type === "emi_today" && a.type !== "emi_today") return 1;
+      if (a.type === "maturity_today" && b.type !== "maturity_today") return -1;
+      if (b.type === "maturity_today" && a.type !== "maturity_today") return 1;
+      return (Number(a.daysPending) || 0) - (Number(b.daysPending) || 0);
+    });
+  }, [siNotifications]);
+
+  // Filtered list for the slide-out drawer
   const displayedReminders = useMemo(() => {
     if (filter === "today") return dueToday;
     if (filter === "soon") return dueSoon;
@@ -266,31 +299,43 @@ export function SiAutoDebitReminderDrawer() {
       <style>{CARD_ANIMATION_CSS}</style>
 
       {/* ========================================================================= */}
-      {/* 1. EDGE REMINDER TAB (Situated between Header and Table) */}
+      {/* 1. EDGE REMINDER TAB & INLINE CARDS (Situated between Header and Table) */}
       {/* ========================================================================= */}
-      <div className="w-full">
-        <button
-          type="button"
-          onClick={() => setIsOpen(true)}
+      <div className="w-full space-y-3">
+        {/* The Reminder Tab Header Bar */}
+        <div
           className={cn(
-            "w-full group relative flex items-center justify-between px-4 py-3 rounded-xl border shadow-xs transition-all duration-200 cursor-pointer select-none text-left",
+            "w-full group relative flex flex-col sm:flex-row sm:items-center sm:justify-between px-4 py-3 rounded-xl border shadow-xs transition-all duration-200 select-none gap-3 sm:gap-0",
             hasUrgentToday
               ? "bg-gradient-to-r from-rose-50/90 via-white to-rose-50/50 dark:from-rose-950/25 dark:via-[#141923] dark:to-rose-950/10 border-rose-300 dark:border-rose-900/60 hover:border-rose-400 hover:shadow-md"
               : unreadTotal > 0
-              ? "bg-gradient-to-r from-amber-50/90 via-white to-amber-50/40 dark:from-amber-950/20 dark:via-[#141923] dark:to-transparent border-amber-200 dark:border-amber-900/50 hover:border-amber-300 hover:shadow-md"
-              : "bg-white dark:bg-[#141923] border-stone-200 dark:border-stone-800 hover:border-stone-300 hover:shadow-xs"
+                ? "bg-gradient-to-r from-amber-50/90 via-white to-amber-50/40 dark:from-amber-950/20 dark:via-[#141923] dark:to-transparent border-amber-200 dark:border-amber-900/50 hover:border-amber-300 hover:shadow-md"
+                : "bg-white dark:bg-[#141923] border-stone-200 dark:border-stone-800 hover:border-stone-300 hover:shadow-xs",
           )}
         >
-          {/* Left: Icon & Summary */}
-          <div className="flex items-center gap-3">
+          {/* Left: Icon & Summary (Clickable to toggle inline cards) */}
+          <div
+            onClick={() => unreadTotal > 0 && setIsExpanded((prev) => !prev)}
+            className={cn(
+              "flex items-center gap-3",
+              unreadTotal > 0 ? "cursor-pointer" : "cursor-default",
+            )}
+            title={
+              unreadTotal > 0
+                ? isExpanded
+                  ? "Click to collapse cards"
+                  : "Click to view cards"
+                : undefined
+            }
+          >
             <div
               className={cn(
                 "relative h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105",
                 hasUrgentToday
                   ? "bg-rose-500 text-white shadow-rose-200 shadow-sm"
                   : unreadTotal > 0
-                  ? "bg-[#C88A35] text-white shadow-amber-200 shadow-sm"
-                  : "bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400"
+                    ? "bg-[#C88A35] text-white shadow-amber-200 shadow-sm"
+                    : "bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400",
               )}
             >
               <Bell className="h-4 w-4" />
@@ -313,7 +358,7 @@ export function SiAutoDebitReminderDrawer() {
                       "text-[10px] font-extrabold px-2 py-0.5 rounded-full font-mono uppercase tracking-wider",
                       hasUrgentToday
                         ? "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-300 dark:border-rose-800"
-                        : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-800"
+                        : "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-800",
                     )}
                   >
                     {hasUrgentToday
@@ -331,24 +376,105 @@ export function SiAutoDebitReminderDrawer() {
                 {hasUrgentToday
                   ? "Standing instruction installments scheduled for auto-debit from clearing accounts today."
                   : unreadTotal > 0
-                  ? "Upcoming installments and vehicle loan clearance dates across company accounts."
-                  : "All standing instruction debits and vehicle loans are verified and up to date."}
+                    ? "Upcoming installments and vehicle loan clearance dates across company accounts."
+                    : "All standing instruction debits and vehicle loans are verified and up to date."}
               </span>
             </div>
           </div>
 
-          {/* Right: View Action */}
+          {/* Right: Actions (Horizontal Scroll Arrows, Expand/Collapse & Open Drawer) */}
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs font-bold text-[#C88A35] group-hover:text-[#a66f28] flex items-center gap-1 transition-colors">
-              <span>View Reminders</span>
+            {/* Horizontal Scroll Navigation Arrows (visible when more than 1 item) */}
+            {unreadTotal > 1 && isExpanded && (
+              <div className="flex items-center gap-0.5 border border-stone-200 dark:border-stone-700 rounded-lg p-0.5 bg-white/70 dark:bg-[#141923]/70 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => scrollHorizontally(-380)}
+                  className="p-1 rounded text-stone-500 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                  title="Scroll reminders left"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollHorizontally(380)}
+                  className="p-1 rounded text-stone-500 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                  title="Scroll reminders right"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {unreadTotal > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsExpanded((prev) => !prev)}
+                className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white/70 dark:bg-[#141923]/70 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center gap-1 transition-colors cursor-pointer"
+                title={
+                  isExpanded ? "Collapse inline cards" : "Expand inline cards"
+                }
+              >
+                <span>
+                  {isExpanded ? "Hide Cards" : `Show Cards (${unreadTotal})`}
+                </span>
+                {isExpanded ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsOpen(true)}
+              className="text-xs font-bold text-[#C88A35] hover:text-[#a66f28] flex items-center gap-1 transition-colors cursor-pointer px-2 py-1 rounded-lg hover:bg-[#C88A35]/10"
+              title="Open full reminder drawer"
+            >
+              <span>View Drawer</span>
               <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-            </span>
+            </button>
           </div>
-        </button>
+        </div>
+
+        {/* 2. REMINDER CARDS UNDER TAB (Single-Row Horizontal Scroll) */}
+        {unreadTotal > 0 && isExpanded && (
+          <div
+            ref={scrollContainerRef}
+            className="grid grid-flow-col auto-cols-[310px] sm:auto-cols-[360px] md:auto-cols-[380px] gap-3 pb-2 pt-0.5 overflow-x-auto scroll-smooth transition-all duration-200 animate-in fade-in slide-in-from-top-2"
+          >
+            {sortedInlineNotifications.map((notif, index) => {
+              const matchedLoan =
+                loansMap.get(String(notif.loanId || notif.id)) || {};
+              const compId =
+                matchedLoan.companyNameId ||
+                matchedLoan.companyId ||
+                notif.companyNameId;
+              const compName =
+                (getCompanyCode ? getCompanyCode(compId) : null) ||
+                (getCompanyName ? getCompanyName(compId) : null) ||
+                (compId ? `Entity #${compId}` : "Entity");
+
+              return (
+                <ReminderCard
+                  key={`inline-${notif.id}`}
+                  notif={notif}
+                  index={index}
+                  compName={compName}
+                  isOpen={true}
+                  isInline={true}
+                  onCardClick={handleCardClick}
+                  onSpeak={handleSpeak}
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. FULLSCREEN BACKDROP & SLIDE-OUT DRAWER VIA PORTAL */}
+      {/* 3. FULLSCREEN BACKDROP & SLIDE-OUT DRAWER VIA PORTAL */}
       {/* ========================================================================= */}
       {createPortal(
         <div
@@ -357,7 +483,9 @@ export function SiAutoDebitReminderDrawer() {
           aria-label="SI Auto-Debit Reminders"
           className={cn(
             "fixed inset-0 z-[9999] transition-[visibility] duration-300",
-            isOpen ? "visible pointer-events-auto" : "invisible pointer-events-none"
+            isOpen
+              ? "visible pointer-events-auto"
+              : "invisible pointer-events-none",
           )}
           aria-hidden={!isOpen}
         >
@@ -366,7 +494,7 @@ export function SiAutoDebitReminderDrawer() {
             onClick={() => setIsOpen(false)}
             className={cn(
               "fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300 ease-in-out",
-              isOpen ? "opacity-100" : "opacity-0"
+              isOpen ? "opacity-100" : "opacity-0",
             )}
           />
 
@@ -374,7 +502,7 @@ export function SiAutoDebitReminderDrawer() {
           <div
             className={cn(
               "fixed top-0 bottom-0 right-0 h-screen w-full sm:w-[480px] bg-white dark:bg-[#141923] shadow-2xl flex flex-col z-[10000] border-l border-stone-200 dark:border-stone-800 transition-transform duration-300 ease-in-out",
-              isOpen ? "translate-x-0" : "translate-x-full"
+              isOpen ? "translate-x-0" : "translate-x-full",
             )}
           >
             {/* Drawer Header */}
@@ -411,9 +539,21 @@ export function SiAutoDebitReminderDrawer() {
             {/* Filter Tabs */}
             <div className="px-5 pt-3 pb-2.5 flex items-center gap-2 text-xs font-medium border-b border-stone-100 dark:border-stone-800/80 bg-stone-50/50 dark:bg-[#191F2B]/30 shrink-0">
               {[
-                { id: "active", label: `All Reminders (${siNotifications.length})`, countColor: "" },
-                { id: "today", label: `Due Today (${dueToday.length})`, isToday: true },
-                { id: "soon", label: `Upcoming 1–5d (${dueSoon.length})`, isSoon: true },
+                {
+                  id: "active",
+                  label: `All Reminders (${siNotifications.length})`,
+                  countColor: "",
+                },
+                {
+                  id: "today",
+                  label: `Due Today (${dueToday.length})`,
+                  isToday: true,
+                },
+                {
+                  id: "soon",
+                  label: `Upcoming 1–5d (${dueSoon.length})`,
+                  isSoon: true,
+                },
               ].map((tab) => {
                 const isSelected = filter === tab.id;
                 return (
@@ -427,12 +567,14 @@ export function SiAutoDebitReminderDrawer() {
                         ? tab.isToday
                           ? "bg-rose-600 text-white shadow-2xs"
                           : tab.isSoon
-                          ? "bg-amber-600 text-white shadow-2xs"
-                          : "bg-[#1E1C1A] dark:bg-[#C88A35] text-white dark:text-stone-950 shadow-2xs"
-                        : "text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800"
+                            ? "bg-amber-600 text-white shadow-2xs"
+                            : "bg-[#1E1C1A] dark:bg-[#C88A35] text-white dark:text-stone-950 shadow-2xs"
+                        : "text-stone-600 dark:text-stone-400 hover:bg-stone-200/60 dark:hover:bg-stone-800",
                     )}
                   >
-                    {tab.isToday && <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />}
+                    {tab.isToday && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                    )}
                     {tab.label}
                   </button>
                 );
@@ -448,7 +590,8 @@ export function SiAutoDebitReminderDrawer() {
                     No Reminders in this filter
                   </h4>
                   <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                    All standing instruction debits under this category are clear.
+                    All standing instruction debits under this category are
+                    clear.
                   </p>
                 </div>
               ) : (
@@ -456,7 +599,9 @@ export function SiAutoDebitReminderDrawer() {
                   const matchedLoan =
                     loansMap.get(String(notif.loanId || notif.id)) || {};
                   const compId =
-                    matchedLoan.companyNameId || matchedLoan.companyId || notif.companyNameId;
+                    matchedLoan.companyNameId ||
+                    matchedLoan.companyId ||
+                    notif.companyNameId;
                   const compName =
                     (getCompanyCode ? getCompanyCode(compId) : null) ||
                     (getCompanyName ? getCompanyName(compId) : null) ||
@@ -469,6 +614,7 @@ export function SiAutoDebitReminderDrawer() {
                       index={index}
                       compName={compName}
                       isOpen={isOpen}
+                      isInline={false}
                       onCardClick={handleCardClick}
                       onSpeak={handleSpeak}
                     />
@@ -488,7 +634,7 @@ export function SiAutoDebitReminderDrawer() {
             </div>
           </div>
         </div>,
-        document.body
+        document.body,
       )}
     </>
   );
