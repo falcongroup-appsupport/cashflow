@@ -36,12 +36,16 @@ const ROLE_BADGE_STYLES = {
 };
 
 export function UserManagementPage() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, role, isManagement } = useAuth();
+  const userIsManagement =
+    isManagement ||
+    String(role || currentUser?.role || "").replace(/^ROLE_/i, "").toUpperCase() === "MANAGEMENT";
   const { success, error: toastError } = useToast();
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [errorDetails, setErrorDetails] = useState(null);
 
   // Search & Filters
   const [search, setSearch] = useState("");
@@ -67,14 +71,21 @@ export function UserManagementPage() {
   const loadUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setErrorDetails(null);
     try {
       const data = await userApi.getAll();
-      setUsers(Array.isArray(data) ? data : []);
+      if (!Array.isArray(data) || data.length === 0) {
+        setUsers([]);
+        setError("Users not getting from backend");
+      } else {
+        setUsers(data);
+      }
     } catch (err) {
       console.error("Failed to load users:", err);
-      const msg = err.message || "Failed to load user directory";
-      setError(msg);
-      toastError(msg);
+      setUsers([]);
+      setError("Users not getting from backend");
+      setErrorDetails(err?.response?.data?.message || err?.message || null);
+      toastError("Users not getting from backend");
     } finally {
       setLoading(false);
     }
@@ -260,15 +271,18 @@ export function UserManagementPage() {
             <span>Refresh</span>
           </Button>
 
-          <Button
-            variant="primary"
-            size="md"
-            onClick={handleOpenAdd}
-            className="gap-1.5 bg-[#1E1C1A] dark:bg-[#C88A35] dark:text-stone-950 font-bold"
-          >
-            <UserPlus className="h-4 w-4" />
-            <span>Add User</span>
-          </Button>
+          {/* Add User button hidden/disabled for MANAGEMENT role */}
+          {!userIsManagement && (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleOpenAdd}
+              className="gap-1.5 bg-[#1E1C1A] dark:bg-[#C88A35] dark:text-stone-950 font-bold"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>Add User</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -360,21 +374,22 @@ export function UserManagementPage() {
       <div className="rounded-xl border border-[#E6E4DD] dark:border-[#262E3F] bg-white dark:bg-[#141923] shadow-xs overflow-hidden">
         {loading ? (
           <div className="py-20 flex justify-center">
-            <Loader label="Synchronizing user directory..." />
+            <Loader label="Loading users..." />
           </div>
         ) : error ? (
-          <ErrorState message={error} onRetry={loadUsers} />
+          <ErrorState
+            title="Users not getting from backend"
+            message="No users were received from the backend."
+            technicalDetails={errorDetails}
+            onRetry={loadUsers}
+          />
         ) : filteredUsers.length === 0 ? (
           <EmptyState
             icon={Users}
             title="No Users Found"
-            description={
-              search || roleFilter !== "ALL" || statusFilter !== "ALL"
-                ? "No user records match your applied filter conditions."
-                : "No users have been registered in the system yet."
-            }
-            actionLabel="Create User"
-            onAction={handleOpenAdd}
+            description="No user records match your applied filter conditions."
+            actionLabel={!userIsManagement ? "Create User" : undefined}
+            onAction={!userIsManagement ? handleOpenAdd : undefined}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -391,8 +406,8 @@ export function UserManagementPage() {
               </thead>
               <tbody className="divide-y divide-[#E6E4DD]/60 dark:divide-[#262E3F]/60">
                 {paginatedUsers.map((u) => {
-                  const roleStr = String(u.role || "ACCOUNTANT").replace(/^ROLE_/i, "").toUpperCase();
-                  const badgeStyle = ROLE_BADGE_STYLES[roleStr] || ROLE_BADGE_STYLES.ACCOUNTANT;
+                  const normalizedRole = String(u.role || "").replace(/^ROLE_/i, "").toUpperCase();
+                  const badgeStyle = ROLE_BADGE_STYLES[normalizedRole] || "bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 border-stone-300 dark:border-stone-700";
 
                   return (
                     <tr
@@ -450,7 +465,7 @@ export function UserManagementPage() {
                             badgeStyle
                           )}
                         >
-                          {roleStr}
+                          {u.role || "—"}
                         </span>
                       </td>
 

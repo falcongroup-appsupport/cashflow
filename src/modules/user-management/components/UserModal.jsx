@@ -145,7 +145,7 @@ export function UserModal({
                   value={formData.email}
                   disabled={isEditing}
                   onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
-                  placeholder="e.g. user@falcon.com"
+                  placeholder="e.g. user@gmail.com"
                   className="w-full h-10 px-3 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1A202C] text-xs text-stone-900 dark:text-white placeholder-stone-400 focus:outline-hidden focus:border-[#C88A35] focus:ring-1 focus:ring-[#C88A35] disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
                 />
               </div>
